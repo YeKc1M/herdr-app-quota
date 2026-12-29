@@ -84,12 +84,16 @@ While the **Quota** layout is active, Settings > Look exposes all standard `main
 
 ## Optional Config (`mods/quota-panel/local.json`)
 
-The installer writes `binary` automatically. You can also override polling TTL:
+The installer writes `binary` automatically. Desktop-launched `herdr-app` processes often do not inherit shell proxy variables (`http_proxy`, `https_proxy`, etc.), so `scripts/install.sh` also captures any set proxy or provider-home variables into `env`:
 
 ```json
 {
   "binary": "/home/user/.local/bin/quota-cli",
-  "ttlMs": 120000
+  "ttlMs": 120000,
+  "env": {
+    "http_proxy": "http://127.0.0.1:7890",
+    "https_proxy": "http://127.0.0.1:7890"
+  }
 }
 ```
 

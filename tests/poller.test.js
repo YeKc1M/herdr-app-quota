@@ -174,3 +174,59 @@ test("poller queues single rerun when forced while busy and sanitizes stale busy
   assert.equal(count, 2);
   assert.equal(h.store.get(SNAPSHOT_KEY).busy, false);
 });
+
+test("poller passes local.json env via /usr/bin/env and falls back on code 127", async () => {
+  const store = new Map();
+  const calls = [];
+  const poller = new QuotaPoller({
+    agents: () => [],
+    panes: () => [{ pane: "p1", terminal: "t1", program: { key: "codex" } }],
+    home: () => "/home/test",
+    appHome: () => "/home/test/.config/herdr-app",
+    platform: () => "linux",
+    readTextFile: async () => JSON.stringify({
+      env: {
+        http_proxy: "http://127.0.0.1:12450",
+        "bad-key": "ignored",
+      },
+    }),
+    getShared: (k) => store.get(k),
+    setShared: (k, v) => store.set(k, v),
+    isWindowVisible: () => true,
+    isPanelVisible: () => false,
+    now: () => 2_000_000,
+    exec: async (cmd, args) => {
+      calls.push([cmd, args]);
+      if (args.includes("quota-cli")) {
+        return { code: 127, stdout: "", stderr: "env: 'quota-cli': No such file or directory" };
+      }
+      return {
+        code: 0,
+        stdout: JSON.stringify([{ provider: "codex", windows: [{ label: "5h", remainingPercent: 77, resetAt: null }] }]),
+        stderr: "",
+      };
+    },
+  });
+
+  assert.equal(await poller.refresh({ force: true }), true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][0], "/usr/bin/env");
+  assert.deepEqual(calls[0][1], ["http_proxy=http://127.0.0.1:12450", "quota-cli", "usage", "--json"]);
+  assert.equal(calls[1][0], "/usr/bin/env");
+  assert.deepEqual(calls[1][1], ["http_proxy=http://127.0.0.1:12450", "/home/test/.local/bin/quota-cli", "usage", "--json"]);
+  assert.equal(store.get(SNAPSHOT_KEY).records.codex.windows[0].remainingPercent, 77);
+});
+
+test("poller respects sanitizeOnInit: false so fallback panel does not clobber active busy flag", () => {
+  const store = new Map([
+    [SNAPSHOT_KEY, { records: {}, providerErrors: {}, updatedAt: null, busy: true, error: null }],
+  ]);
+  new QuotaPoller({
+    agents: () => [],
+    panes: () => [],
+    getShared: (k) => store.get(k),
+    setShared: (k, v) => store.set(k, v),
+    sanitizeOnInit: false,
+  });
+  assert.equal(store.get(SNAPSHOT_KEY).busy, true);
+});

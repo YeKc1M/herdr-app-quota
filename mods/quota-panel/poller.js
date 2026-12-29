@@ -19,6 +19,18 @@ function isMissingBinaryError(err) {
   return /no such file|enoent|not found|program not found|cannot find/i.test(msg);
 }
 
+function buildExecInvocation(candidate, envMap, platform) {
+  const entries = envMap && typeof envMap === "object" ? Object.entries(envMap) : [];
+  if (platform !== "windows" && entries.length > 0) {
+    return {
+      cmd: "/usr/bin/env",
+      args: [...entries.map(([k, v]) => `${k}=${v}`), candidate, "usage", "--json"],
+      viaEnv: true,
+    };
+  }
+  return { cmd: candidate, args: ["usage", "--json"], viaEnv: false };
+}
+
 export class QuotaPoller {
   constructor(deps) {
     this.deps = deps;
@@ -30,9 +42,10 @@ export class QuotaPoller {
     this.config = {
       binary: null,
       ttlMs: DEFAULT_TTL_MS,
+      env: {},
     };
     this.alertState = {};
-    this.sanitizeInitialState();
+    if (deps.sanitizeOnInit !== false) this.sanitizeInitialState();
   }
 
   sanitizeInitialState() {
@@ -60,6 +73,15 @@ export class QuotaPoller {
       }
       if (typeof parsed.ttlMs === "number" && parsed.ttlMs >= 15_000) {
         this.config.ttlMs = parsed.ttlMs;
+      }
+      if (parsed.env && typeof parsed.env === "object" && !Array.isArray(parsed.env)) {
+        const cleanEnv = {};
+        for (const [key, value] of Object.entries(parsed.env)) {
+          if (typeof key === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && typeof value === "string") {
+            cleanEnv[key] = value;
+          }
+        }
+        this.config.env = cleanEnv;
       }
     } catch {
       // Missing or malformed local.json falls back cleanly to defaults.
@@ -118,8 +140,14 @@ export class QuotaPoller {
 
     let lastErr = null;
     for (const candidate of candidates) {
+      const inv = buildExecInvocation(candidate, this.config.env, platform);
       try {
-        const result = await this.deps.exec(candidate, ["usage", "--json"], { timeout: 30_000 });
+        const result = await this.deps.exec(inv.cmd, inv.args, { timeout: 30_000 });
+        if (inv.viaEnv && result?.code === 127 && /no such file|not found/i.test(result?.stderr ?? "")) {
+          lastErr = new Error(result.stderr.trim() || `${candidate}: not found`);
+          if (this.resolvedBinary === candidate) this.resolvedBinary = null;
+          continue;
+        }
         this.resolvedBinary = candidate;
         return result;
       } catch (err) {

@@ -77,6 +77,7 @@ export default class QuotaPanel extends View {
         platform: () => window()?.platform ?? "linux",
         isWindowVisible: () => window()?.visible !== false,
         isPanelVisible: () => true,
+        sanitizeOnInit: false,
       });
 
       // Fallback polling when `quota-panel` is mounted without `quota-tabs`.

@@ -168,9 +168,45 @@ detect_quota_cli() {
   return 1
 }
 
+CAPTURED_ENV_VARS=(
+  http_proxy https_proxy all_proxy no_proxy
+  HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY
+  CODEX_HOME KIMI_CODE_HOME KIMI_CODE_BASE_URL GROK_HOME
+)
+
+has_captured_env() {
+  local name
+  for name in "${CAPTURED_ENV_VARS[@]}"; do
+    if [[ -n "${!name:-}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 write_local_json() {
   local dir="$1" bin="$2"
-  printf '{\n  "binary": %s\n}\n' "$(json_string "$(native_path "$bin")")" > "$dir/local.json"
+  local first=1 name first_env=1
+  {
+    printf '{\n'
+    if [[ -n "$bin" ]]; then
+      printf '  "binary": %s' "$(json_string "$(native_path "$bin")")"
+      first=0
+    fi
+    if has_captured_env; then
+      [[ $first -eq 0 ]] && printf ',\n'
+      printf '  "env": {\n'
+      for name in "${CAPTURED_ENV_VARS[@]}"; do
+        if [[ -n "${!name:-}" ]]; then
+          [[ $first_env -eq 0 ]] && printf ',\n'
+          printf '    %s: %s' "$(json_string "$name")" "$(json_string "${!name}")"
+          first_env=0
+        fi
+      done
+      printf '\n  }'
+    fi
+    printf '\n}\n'
+  } > "$dir/local.json"
 }
 
 preflight() {
@@ -201,7 +237,7 @@ stage_app() {
       mkdir -p "$tmp"
       cp -R "$src/." "$tmp/"
       find "$tmp" -type f \( -name gpui-kit.d.ts -o -name jsconfig.json -o -name '*.test.js' \) -delete
-      if [[ "$rel" == "mods/quota-panel" && -n "$quota_bin" ]]; then
+      if [[ "$rel" == "mods/quota-panel" ]] && { [[ -n "$quota_bin" ]] || has_captured_env; }; then
         write_local_json "$tmp" "$quota_bin"
       fi
     else
