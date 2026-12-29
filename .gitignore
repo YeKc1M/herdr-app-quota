@@ -1,0 +1,6 @@
+gpui-kit.d.ts
+jsconfig.json
+local.json
+.DS_Store
+node_modules/
+*.log

@@ -1,0 +1,5 @@
+{
+  "layout:quota": {
+    "ctrl-shift-q": "quota-tabs.toggle-quota"
+  }
+}

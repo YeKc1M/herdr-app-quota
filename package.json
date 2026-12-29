@@ -1,0 +1,10 @@
+{
+  "name": "herdr-app-quota",
+  "version": "0.1.0",
+  "description": "Show remaining AI agent quota from quota-cli in Herdr App (sidebar, pane headers, and detail panel).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

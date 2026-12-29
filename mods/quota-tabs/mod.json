@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Quota tabs",
+  "palette": [
+    { "title": "Open Quota panel", "command": "quota-tabs.open-quota", "words": "usage limits remaining" },
+    { "title": "Refresh Quota usage", "command": "quota-tabs.refresh-quota", "words": "usage limits reload" }
+  ]
+}
